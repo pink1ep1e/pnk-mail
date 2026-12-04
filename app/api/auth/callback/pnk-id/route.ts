@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readAccountLink } from "@/lib/together-account-link";
 import {
   OAUTH_STATE_COOKIE,
   verifyOAuthState,
@@ -226,7 +227,8 @@ export async function GET(req: NextRequest) {
       profile: profileFromUser(user),
     });
 
-    const res = NextResponse.redirect(`${origin}/mail`);
+    const toTogether = readAccountLink(req.cookies.get("pnk_mail_together_add")?.value ?? null)?.kind === "add";
+    const res = NextResponse.redirect(`${origin}${toTogether ? "/api/auth/together?complete=1" : "/mail"}`);
     try {
       applyActiveCookies(res, vault, expiresIn);
     } catch (cookieErr) {

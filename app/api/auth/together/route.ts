@@ -6,6 +6,7 @@ import { readAccountLink, sealAccountLink, type AccountLink } from "@/lib/togeth
 
 const together = process.env.PNK_TOGETHER_URL || "https://together.pnkgo.ru";
 const callback = new URL("/api/auth/callback/pnk-id", together).href;
+const addCookie = "pnk_mail_together_add";
 
 function redirect(target: URL) {
   const res = NextResponse.redirect(target, 303);
@@ -21,12 +22,20 @@ function returnToTogether(result: AccountLink) {
 }
 
 export async function GET(req: NextRequest) {
-  const message = readAccountLink(req.nextUrl.searchParams.get("request"));
-  if (!message || !["sync", "switch", "logout"].includes(message.kind)) {
+  const complete = req.nextUrl.searchParams.get("complete") === "1";
+  const raw = complete ? req.cookies.get(addCookie)?.value ?? null : req.nextUrl.searchParams.get("request");
+  const message = readAccountLink(raw);
+  if (!message || !["sync", "switch", "logout", "add"].includes(message.kind) || (complete && message.kind !== "add")) {
     return new NextResponse(null, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   const { state } = message;
   const vault = readVaultFromRequest(req);
+  if (message.kind === "add" && !complete) {
+    const url = new URL("/api/auth/start?kind=login&mode=add", process.env.NEXT_PUBLIC_MAIL_URL || "https://pnkmail.ru");
+    const res = redirect(url);
+    res.cookies.set(addCookie, raw!, sessionCookieOptions(20 * 60));
+    return res;
+  }
   if (message.kind === "sync") {
     const accounts = vault ? listAccountsFromVault(vault)
       .filter(({ id }) => Boolean(vault.accounts[id]?.refreshToken || vault.accounts[id]?.accessToken))
@@ -43,10 +52,11 @@ export async function GET(req: NextRequest) {
     res.cookies.set("pnk_mail_sso_guard", "1", { ...sessionCookieOptions(0), maxAge: undefined });
     return res;
   }
-  if (message.kind !== "switch" || !vault || !Object.hasOwn(vault.accounts, message.accountId)) {
+  const accountId = message.kind === "switch" ? message.accountId : complete ? vault?.activeId : undefined;
+  if (!vault || !accountId || !Object.hasOwn(vault.accounts, accountId)) {
     return returnToTogether({ kind: "unavailable", state });
   }
-  const account = vault.accounts[message.accountId];
+  const account = vault.accounts[accountId];
   try {
     const response = await fetch(new URL("/api/auth/handoff", getServerPnkIdUrl()), {
       method: "POST",
@@ -65,7 +75,8 @@ export async function GET(req: NextRequest) {
     const resume = new URL("/api/auth/resume", PNK_ID_URL);
     resume.search = new URLSearchParams({ code, next: "/v1/sso?" + sso.toString() }).toString();
     const res = redirect(resume);
-    applyActiveCookies(res, { ...vault, activeId: message.accountId });
+    applyActiveCookies(res, { ...vault, activeId: accountId });
+    if (complete) res.cookies.set(addCookie, "", sessionCookieOptions(0));
     return res;
   } catch {
     return returnToTogether({ kind: "unavailable", state });

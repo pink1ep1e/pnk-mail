@@ -4,7 +4,7 @@ type Account = { id: string; name: string; email: string };
 export type LinkedAccount = Account;
 
 export type AccountLink =
-  | { kind: "sync"; state: string }
+  | { kind: "sync" | "add"; state: string }
   | { kind: "logout"; state: string; accountIds: string[] }
   | { kind: "switch"; state: string; accountId: string }
   | { kind: "synced"; state: string; accounts: LinkedAccount[] }
@@ -22,7 +22,8 @@ export function sealAccountLink(value: AccountLink) {
   if (!secret) throw new Error("Missing PNK_MAIL_LINK_KEY");
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", secret, iv);
-  const data = Buffer.concat([cipher.update(JSON.stringify({ value, expires: Date.now() + 120_000 })), cipher.final()]);
+  const age = value.kind === "add" ? 20 * 60_000 : 120_000;
+  const data = Buffer.concat([cipher.update(JSON.stringify({ value, expires: Date.now() + age })), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64url");
 }
 
