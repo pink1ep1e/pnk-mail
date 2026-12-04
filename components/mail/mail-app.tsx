@@ -176,10 +176,11 @@ function replyAddressFor(
 }
 
 function withAccountAvatar(account: MailAccount): MailAccount {
-  if (account.avatarUrl) return account;
+  const avatar = `${PNK_ID_URL}/api/public/avatar/${encodeURIComponent(account.id)}`;
+  if (account.avatarUrl && account.avatarUrl.split("?")[0] !== avatar) return account;
   return {
     ...account,
-    avatarUrl: `${PNK_ID_URL}/api/public/avatar/${account.id}`,
+    avatarUrl: avatar + "?v=2",
   };
 }
 
@@ -206,11 +207,19 @@ function AccountAvatar({
   size: number;
   className?: string;
 }) {
-  const [broken, setBroken] = useState(false);
+  const [broken, setBroken] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const idAvatar = account.avatarUrl?.startsWith(`${PNK_ID_URL}/api/public/avatar/`);
   useEffect(() => {
-    setBroken(false);
-  }, [account.avatarUrl, account.id]);
-  const showImg = Boolean(account.avatarUrl) && !broken;
+    if (!idAvatar) return;
+    function revalidate() { setRefresh(Date.now()); }
+    window.addEventListener("focus", revalidate);
+    return () => window.removeEventListener("focus", revalidate);
+  }, [idAvatar]);
+  const src = account.avatarUrl && idAvatar && refresh
+    ? `${account.avatarUrl}${account.avatarUrl.includes("?") ? "&" : "?"}r=${refresh}`
+    : account.avatarUrl;
+  const showImg = Boolean(src) && broken !== src;
 
   return (
     <div
@@ -228,10 +237,10 @@ function AccountAvatar({
       {showImg ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={account.avatarUrl!}
+          src={src!}
           alt=""
           className="h-full w-full object-cover"
-          onError={() => setBroken(true)}
+          onError={() => setBroken(src!)}
         />
       ) : (
         account.initial

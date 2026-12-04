@@ -71,9 +71,9 @@ export async function GET(req: NextRequest) {
     const data = await response.json();
     const code = data.data?.code;
     if (!response.ok || typeof code !== "string" || !/^[\w-]{43}$/.test(code)) throw new Error("Handoff unavailable");
-    const sso = new URLSearchParams({ service: "together", redirect_uri: callback, state, prompt: "none" });
+    const continuation = new URLSearchParams({ service: "together", redirect_uri: callback, state });
     const resume = new URL("/api/auth/resume", PNK_ID_URL);
-    resume.search = new URLSearchParams({ code, next: "/v1/sso?" + sso.toString() }).toString();
+    resume.search = new URLSearchParams({ code, next: "/api/auth/continue?" + continuation.toString() }).toString();
     const res = redirect(resume);
     applyActiveCookies(res, { ...vault, activeId: accountId });
     if (complete) res.cookies.set(addCookie, "", sessionCookieOptions(0));
